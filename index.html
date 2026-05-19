@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>F&F Settlement Calculator — Global</title>
+<style>
+  :root {
+    --blue: #1F4E79;
+    --med-blue: #2E75B6;
+    --light-blue: #D6E4F0;
+    --pale-blue: #EBF3FB;
+    --orange: #C55A11;
+    --light-orange: #FCE4D6;
+    --green: #375623;
+    --light-green: #E2EFDA;
+    --red: #C00000;
+    --light-red: #FCE4E4;
+    --gray: #F2F2F2;
+    --border: #D0D7DE;
+    --text: #1a1a2e;
+    --text2: #444;
+    --white: #fff;
+    --radius: 10px;
+    --shadow: 0 2px 16px rgba(31,78,121,0.10);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: var(--text); min-height: 100vh; }
+
+  /* HEADER */
+  .header { background: linear-gradient(135deg, var(--blue) 0%, var(--med-blue) 100%); color: #fff; padding: 24px 32px 20px; display: flex; align-items: center; gap: 18px; }
+  .header-icon { width: 52px; height: 52px; background: rgba(255,255,255,0.15); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 26px; flex-shrink: 0; }
+  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .header p { font-size: 13px; opacity: 0.85; margin-top: 2px; }
+  .header-badge { margin-left: auto; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.3); border-radius: 20px; padding: 5px 14px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+
+  /* LAYOUT */
+  .main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; display: grid; grid-template-columns: 360px 1fr; gap: 24px; align-items: start; }
+  @media(max-width:900px){ .main { grid-template-columns: 1fr; } }
+
+  /* CARDS */
+  .card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); overflow: hidden; }
+  .card-header { background: var(--blue); color: #fff; padding: 14px 18px; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .card-header .icon { font-size: 16px; opacity: 0.9; }
+  .card-body { padding: 18px; }
+
+  /* FORM ELEMENTS */
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text2); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .field input, .field select { width: 100%; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 7px; font-size: 14px; color: var(--text); background: #fff; transition: border 0.15s; outline: none; }
+  .field input:focus, .field select:focus { border-color: var(--med-blue); box-shadow: 0 0 0 3px rgba(46,117,182,0.12); }
+  .field input[readonly] { background: #f7f8fa; color: #888; }
+  .field .note { font-size: 11.5px; color: #888; margin-top: 4px; line-height: 1.5; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  /* SECTION LABEL */
+  .section-label { font-size: 11px; font-weight: 700; color: var(--med-blue); text-transform: uppercase; letter-spacing: 0.07em; margin: 18px 0 10px; padding-bottom: 5px; border-bottom: 2px solid var(--light-blue); }
+
+  /* COMPONENT CARDS */
+  .comp { border: 1.5px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .comp-head { background: var(--gray); padding: 9px 14px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .comp-head .badge { margin-left: auto; font-size: 10.5px; padding: 2px 9px; border-radius: 10px; font-weight: 600; }
+  .badge-gross { background: var(--light-blue); color: var(--blue); }
+  .badge-net { background: var(--light-green); color: var(--green); }
+  .badge-netgross { background: var(--light-orange); color: var(--orange); }
+  .comp-body { padding: 12px 14px; display: block; }
+  .comp-formula { font-size: 11px; color: #777; background: var(--pale-blue); border-radius: 5px; padding: 5px 10px; margin-bottom: 10px; }
+
+  /* THRESHOLD ALERT */
+  .threshold { border-radius: 8px; padding: 13px 16px; margin-bottom: 16px; display: flex; align-items: flex-start; gap: 12px; }
+  .threshold.warn { background: var(--light-red); border: 1.5px solid #f5c0c0; }
+  .threshold.ok { background: var(--light-green); border: 1.5px solid #b8d9a0; }
+  .threshold.neutral { background: var(--gray); border: 1.5px solid var(--border); }
+  .threshold-icon { font-size: 22px; flex-shrink: 0; margin-top: 1px; }
+  .threshold-title { font-size: 14px; font-weight: 700; }
+  .threshold-desc { font-size: 12.5px; margin-top: 3px; color: var(--text2); }
+
+  /* RESULTS TABLE */
+  .results-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .results-table th { background: var(--blue); color: #fff; padding: 9px 12px; text-align: left; font-weight: 600; font-size: 12px; }
+  .results-table td { padding: 9px 12px; border-bottom: 1px solid #eee; }
+  .results-table tr:last-child td { border-bottom: none; }
+  .results-table tr:nth-child(even) td { background: var(--pale-blue); }
+  .results-table .zero { color: #bbb; }
+  .results-table .amount { text-align: right; font-weight: 500; font-family: 'Consolas', monospace; }
+  .results-table .type-badge { font-size: 10px; padding: 1px 7px; border-radius: 8px; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+
+  /* TOTAL ROW */
+  .total-row { background: var(--blue) !important; color: #fff; font-weight: 700; font-size: 15px; }
+  .total-row td { color: #fff !important; border-bottom: none !important; }
+
+  /* INVOICE BOX */
+  .invoice-box { background: linear-gradient(135deg, #fff9e6 0%, #fff3cc 100%); border: 1.5px solid #f0c040; border-radius: 8px; padding: 14px 16px; margin-top: 16px; }
+  .invoice-box h4 { font-size: 13px; font-weight: 700; color: #7a5800; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .invoice-box p { font-size: 12.5px; color: #5a4200; line-height: 1.6; }
+
+  /* BUTTONS */
+  .btn-row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .btn { padding: 10px 20px; border-radius: 7px; font-size: 13.5px; font-weight: 600; cursor: pointer; border: none; transition: all 0.15s; }
+  .btn-primary { background: var(--blue); color: #fff; }
+  .btn-primary:hover { background: var(--med-blue); }
+  .btn-secondary { background: #fff; color: var(--blue); border: 1.5px solid var(--blue); }
+  .btn-secondary:hover { background: var(--pale-blue); }
+  .btn-danger { background: #fff; color: var(--red); border: 1.5px solid var(--red); }
+  .btn-danger:hover { background: var(--light-red); }
+
+  /* PRINT */
+  @media print {
+    body { background: #fff; }
+    .header { background: var(--blue) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .btn-row { display: none; }
+    .card { box-shadow: none; border: 1px solid #ccc; }
+    .main { grid-template-columns: 1fr; }
+  }
+
+  /* COUNTRY SEARCH */
+  .country-wrap { position: relative; }
+  #countrySearch { width: 100%; }
+  .country-dropdown { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1.5px solid var(--med-blue); border-top: none; border-radius: 0 0 7px 7px; max-height: 220px; overflow-y: auto; z-index: 100; display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
+  .country-option { padding: 8px 12px; cursor: pointer; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .country-option:hover, .country-option.active { background: var(--pale-blue); }
+  .country-flag { font-size: 18px; width: 26px; }
+  .currency-tag { margin-left: auto; font-size: 11px; color: #888; font-family: monospace; }
+
+  /* FORMULA LEGEND */
+  .legend { background: var(--pale-blue); border-radius: 8px; padding: 12px 14px; margin-top: 16px; }
+  .legend h4 { font-size: 12px; font-weight: 700; color: var(--blue); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .legend-row { display: flex; gap: 8px; font-size: 12px; color: var(--text2); margin-bottom: 4px; align-items: flex-start; }
+  .legend-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--med-blue); margin-top: 5px; flex-shrink: 0; }
+
+  select option { font-size: 13px; }
+  .divider { height: 1px; background: var(--border); margin: 14px 0; }
+
+  /* DEDUCTIONS */
+  .badge-deduct { background: #fce4e4; color: #c00000; }
+  .deduct-row { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 8px; align-items: end; margin-bottom: 8px; }
+  .deduct-row input { margin-bottom: 0; }
+  .btn-remove { width: 32px; height: 36px; border-radius: 7px; border: 1.5px solid #f5c0c0; background: #fff5f5; color: var(--red); font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.15s; padding: 0; }
+  .btn-remove:hover { background: var(--light-red); }
+  .btn-add-deduct { width: 100%; padding: 8px; border-radius: 7px; border: 1.5px dashed #f5c0c0; background: #fff8f8; color: var(--red); font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.15s; margin-top: 4px; }
+  .btn-add-deduct:hover { background: var(--light-red); }
+  .deduct-labels { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 8px; margin-bottom: 4px; }
+  .deduct-labels span { font-size: 12.5px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; }
+  .results-table tr.deduct-row-result td { color: var(--red); }
+  .netpay-row td { background: #e8f5e8 !important; color: #1a5c1a !important; font-weight: 700; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">💼</div>
+  <div>
+    <h1>Full &amp; Final Settlement Calculator</h1>
+    <p>Global Edition — 200+ Countries &amp; Currencies Supported</p>
+  </div>
+  <div class="header-badge">🌍 HR &amp; Payroll Operations</div>
+</div>
+
+<div class="main">
+
+  <!-- LEFT PANEL: INPUTS -->
+  <div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header"><span class="icon">🌍</span> Country &amp; Currency</div>
+      <div class="card-body">
+        <div class="field">
+          <label>Search Country</label>
+          <div class="country-wrap">
+            <input type="text" id="countrySearch" placeholder="Type country name..." autocomplete="off" oninput="filterCountries()" onfocus="showDropdown()" onblur="hideDropdown()">
+            <div class="country-dropdown" id="countryDropdown"></div>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Currency</label>
+            <input type="text" id="currencyDisplay" readonly placeholder="Auto-filled">
+          </div>
+          <div class="field">
+            <label>Currency Symbol</label>
+            <input type="text" id="symbolDisplay" readonly placeholder="Auto-filled">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="icon">📋</span> F&amp;F Components</div>
+      <div class="card-body">
+
+        <div class="section-label">Base Salary</div>
+        <div class="field">
+          <label>Gross Monthly Salary</label>
+          <input type="number" id="grossSalary" placeholder="Enter gross monthly salary" min="0" oninput="calculate()">
+          <div class="note">All calculations use a standard 30-day divisor.</div>
+        </div>
+        <div class="field">
+          <label>Last Working Day (LWD)</label>
+          <input type="date" id="lwd" oninput="calculate()">
+        </div>
+
+        <div class="section-label">Component 1 — Outstanding Salary</div>
+        <div class="comp">
+          <div class="comp-head">💰 Outstanding Salary till LWD <span class="badge badge-gross">GROSS</span></div>
+          <div class="comp-body">
+            <div class="comp-formula">= Gross ÷ 30 × Days worked in final month</div>
+            <div class="field">
+              <label>Days Worked in Final Month</label>
+              <input type="number" id="daysWorked" placeholder="e.g. 18" min="0" max="31" oninput="calculate()">
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Component 2 — Severance Pay</div>
+        <div class="comp">
+          <div class="comp-head">🏦 Severance Pay <span class="badge badge-gross">GROSS</span></div>
+          <div class="comp-body">
+            <div class="comp-formula">= Gross × Months (or Gross ÷ 30 × Days)</div>
+            <div class="row2">
+              <div class="field">
+                <label>Unit</label>
+                <select id="sevUnit" onchange="toggleSevFields(); calculate()">
+                  <option value="months">Months</option>
+                  <option value="days">Days</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Value</label>
+                <input type="number" id="sevValue" placeholder="e.g. 2" min="0" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Component 3 — Ex-Gratia</div>
+        <div class="comp">
+          <div class="comp-head">🎁 Ex-Gratia <span class="badge badge-gross">GROSS</span></div>
+          <div class="comp-body">
+            <div class="comp-formula">= Gross × Months (or Gross ÷ 30 × Days)</div>
+            <div class="row2">
+              <div class="field">
+                <label>Unit</label>
+                <select id="egUnit" onchange="calculate()">
+                  <option value="months">Months</option>
+                  <option value="days">Days</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Value</label>
+                <input type="number" id="egValue" placeholder="e.g. 1" min="0" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Component 4 — Leave Encashment</div>
+        <div class="comp">
+          <div class="comp-head">☀️ Leave Encashment <span class="badge badge-gross">GROSS</span></div>
+          <div class="comp-body">
+            <div class="comp-formula">= Gross ÷ 30 × Leave Days (or × Months)</div>
+            <div class="row2">
+              <div class="field">
+                <label>Unit</label>
+                <select id="leaveUnit" onchange="calculate()">
+                  <option value="days">Days</option>
+                  <option value="months">Months</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Value</label>
+                <input type="number" id="leaveValue" placeholder="e.g. 10" min="0" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Component 5 — Additional Payment</div>
+        <div class="comp">
+          <div class="comp-head">➕ Additional Payment <span class="badge badge-netgross">GROSS / NET→GROSS</span></div>
+          <div class="comp-body">
+            <div class="comp-formula">If Net provided by client → will be grossed up during payroll</div>
+            <div class="row2">
+              <div class="field">
+                <label>Amount Type</label>
+                <select id="addType" onchange="calculate()">
+                  <option value="gross">Gross (client-provided)</option>
+                  <option value="net">Net (to be grossed up)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Amount</label>
+                <input type="number" id="addAmount" placeholder="0" min="0" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Component 6 — Reimbursements</div>
+        <div class="comp">
+          <div class="comp-head">🧾 Net Reimbursements <span class="badge badge-net">NET</span></div>
+          <div class="comp-body">
+            <div class="comp-formula">Provided by client as net — paid as-is, NOT grossed up</div>
+            <div class="field">
+              <label>Net Reimbursement Amount</label>
+              <input type="number" id="reimbAmount" placeholder="0" min="0" oninput="calculate()">
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">Deductions — Client Requested</div>
+        <div class="comp" style="border-color:#f5c0c0">
+          <div class="comp-head" style="background:#fff5f5">➖ Net Deductions <span class="badge badge-deduct">DEDUCTED</span></div>
+          <div class="comp-body">
+            <div class="comp-formula" style="background:#fff0f0;color:#a00">Deducted from total F&amp;F — as instructed by client (e.g. notice recovery, loan, advance, asset damage)</div>
+            <div class="deduct-labels">
+              <span>Description</span>
+              <span>Amount</span>
+              <span></span>
+            </div>
+            <div id="deductRows"></div>
+            <button class="btn-add-deduct" onclick="addDeductRow()">+ Add Deduction</button>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="calculate()">🔄 Recalculate</button>
+          <button class="btn btn-secondary" onclick="window.print()">🖨️ Print / Save PDF</button>
+          <button class="btn btn-danger" onclick="resetForm()">✕ Reset</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL: RESULTS -->
+  <div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header"><span class="icon">⚡</span> Threshold Check</div>
+      <div class="card-body" id="thresholdPanel">
+        <div class="threshold neutral">
+          <div class="threshold-icon">ℹ️</div>
+          <div>
+            <div class="threshold-title">Awaiting Input</div>
+            <div class="threshold-desc">Enter gross monthly salary and component values to check the 1.5× threshold.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header"><span class="icon">📊</span> F&amp;F Settlement Summary</div>
+      <div class="card-body">
+        <table class="results-table" id="resultsTable">
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Basis / Formula</th>
+              <th style="text-align:right">Amount</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody">
+            <tr><td colspan="3" style="text-align:center;color:#bbb;padding:24px">Enter values to see breakdown</td></tr>
+          </tbody>
+          <tfoot id="resultsFoot"></tfoot>
+        </table>
+
+        <div id="invoiceBox" style="display:none" class="invoice-box">
+          <h4>📄 Finance Action Required — Raise Client Invoice</h4>
+          <p id="invoiceText"></p>
+        </div>
+
+        <div class="legend">
+          <h4>Component Key</h4>
+          <div class="legend-row"><div class="legend-dot"></div><span><strong>GROSS</strong> — Subject to statutory deductions during payroll processing.</span></div>
+          <div class="legend-row"><div class="legend-dot"></div><span><strong>NET</strong> — Reimbursements are paid as-is. No deductions applied.</span></div>
+          <div class="legend-row"><div class="legend-dot"></div><span><strong>NET→GROSS</strong> — Client provides net; will be grossed up during payroll run.</span></div>
+          <div class="legend-row"><div class="legend-dot" style="background:var(--red)"></div><span><strong>DEDUCTED</strong> — Client-instructed recoveries subtracted from total F&amp;F (notice recovery, loans, advances, damages).</span></div>
+          <div class="legend-row"><div class="legend-dot" style="background:#1a5c1a"></div><span><strong>Net Payable</strong> — Final amount payable to employee after all deductions.</span></div>
+          <div class="legend-row"><div class="legend-dot"></div><span><strong>Threshold</strong> — If gross F&amp;F total &gt; 1.5× gross monthly salary, raise client invoice with 7-day payment term.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="icon">📖</span> SOP Quick Reference</div>
+      <div class="card-body" style="font-size:13px;line-height:1.7;color:var(--text2)">
+        <div style="display:grid;grid-template-columns:28px 1fr;gap:6px 8px;align-items:start">
+          <div style="background:var(--blue);color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:2px">1</div><div><strong>Confirm offboarding complete</strong> — Exit interview, assets, access revocation done.</div>
+          <div style="background:var(--blue);color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:2px">2</div><div><strong>Finalise F&amp;F components</strong> — Agree all dues with HR.</div>
+          <div style="background:var(--blue);color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:2px">3</div><div><strong>Get gross amounts from Payroll</strong> — Or use this calculator.</div>
+          <div style="background:var(--blue);color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:2px">4</div><div><strong>Check 1.5× threshold</strong> — See panel above.</div>
+          <div style="background:var(--orange);color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:2px">5</div><div><strong style="color:var(--orange)">If exceeded → Raise Finance ticket</strong> — Invoice client, 7-day payment term.</div>
+          <div style="background:var(--blue);color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:2px">6</div><div><strong>Monitor payment</strong> — Confirm receipt before payroll run. Escalate if delayed.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── COUNTRY/CURRENCY DATA: 200+ countries ────────────────────────────────────
+const COUNTRIES = [
+  {n:"Afghanistan",f:"🇦🇫",c:"AFN",s:"؋"},{n:"Albania",f:"🇦🇱",c:"ALL",s:"L"},{n:"Algeria",f:"🇩🇿",c:"DZD",s:"د.ج"},{n:"Andorra",f:"🇦🇩",c:"EUR",s:"€"},{n:"Angola",f:"🇦🇴",c:"AOA",s:"Kz"},{n:"Antigua & Barbuda",f:"🇦🇬",c:"XCD",s:"EC$"},{n:"Argentina",f:"🇦🇷",c:"ARS",s:"$"},{n:"Armenia",f:"🇦🇲",c:"AMD",s:"֏"},{n:"Australia",f:"🇦🇺",c:"AUD",s:"A$"},{n:"Austria",f:"🇦🇹",c:"EUR",s:"€"},{n:"Azerbaijan",f:"🇦🇿",c:"AZN",s:"₼"},{n:"Bahamas",f:"🇧🇸",c:"BSD",s:"$"},{n:"Bahrain",f:"🇧🇭",c:"BHD",s:".د.ب"},{n:"Bangladesh",f:"🇧🇩",c:"BDT",s:"৳"},{n:"Barbados",f:"🇧🇧",c:"BBD",s:"$"},{n:"Belarus",f:"🇧🇾",c:"BYN",s:"Br"},{n:"Belgium",f:"🇧🇪",c:"EUR",s:"€"},{n:"Belize",f:"🇧🇿",c:"BZD",s:"BZ$"},{n:"Benin",f:"🇧🇯",c:"XOF",s:"CFA"},{n:"Bhutan",f:"🇧🇹",c:"BTN",s:"Nu"},{n:"Bolivia",f:"🇧🇴",c:"BOB",s:"Bs."},{n:"Bosnia & Herzegovina",f:"🇧🇦",c:"BAM",s:"KM"},{n:"Botswana",f:"🇧🇼",c:"BWP",s:"P"},{n:"Brazil",f:"🇧🇷",c:"BRL",s:"R$"},{n:"Brunei",f:"🇧🇳",c:"BND",s:"$"},{n:"Bulgaria",f:"🇧🇬",c:"BGN",s:"лв"},{n:"Burkina Faso",f:"🇧🇫",c:"XOF",s:"CFA"},{n:"Burundi",f:"🇧🇮",c:"BIF",s:"Fr"},{n:"Cabo Verde",f:"🇨🇻",c:"CVE",s:"$"},{n:"Cambodia",f:"🇰🇭",c:"KHR",s:"៛"},{n:"Cameroon",f:"🇨🇲",c:"XAF",s:"FCFA"},{n:"Canada",f:"🇨🇦",c:"CAD",s:"C$"},{n:"Central African Republic",f:"🇨🇫",c:"XAF",s:"FCFA"},{n:"Chad",f:"🇹🇩",c:"XAF",s:"FCFA"},{n:"Chile",f:"🇨🇱",c:"CLP",s:"$"},{n:"China",f:"🇨🇳",c:"CNY",s:"¥"},{n:"Colombia",f:"🇨🇴",c:"COP",s:"$"},{n:"Comoros",f:"🇰🇲",c:"KMF",s:"Fr"},{n:"Congo (Brazzaville)",f:"🇨🇬",c:"XAF",s:"FCFA"},{n:"Congo (DRC)",f:"🇨🇩",c:"CDF",s:"Fr"},{n:"Costa Rica",f:"🇨🇷",c:"CRC",s:"₡"},{n:"Croatia",f:"🇭🇷",c:"EUR",s:"€"},{n:"Cuba",f:"🇨🇺",c:"CUP",s:"$"},{n:"Cyprus",f:"🇨🇾",c:"EUR",s:"€"},{n:"Czech Republic",f:"🇨🇿",c:"CZK",s:"Kč"},{n:"Denmark",f:"🇩🇰",c:"DKK",s:"kr"},{n:"Djibouti",f:"🇩🇯",c:"DJF",s:"Fr"},{n:"Dominica",f:"🇩🇲",c:"XCD",s:"EC$"},{n:"Dominican Republic",f:"🇩🇴",c:"DOP",s:"RD$"},{n:"Ecuador",f:"🇪🇨",c:"USD",s:"$"},{n:"Egypt",f:"🇪🇬",c:"EGP",s:"£"},{n:"El Salvador",f:"🇸🇻",c:"USD",s:"$"},{n:"Equatorial Guinea",f:"🇬🇶",c:"XAF",s:"FCFA"},{n:"Eritrea",f:"🇪🇷",c:"ERN",s:"Nfk"},{n:"Estonia",f:"🇪🇪",c:"EUR",s:"€"},{n:"Eswatini",f:"🇸🇿",c:"SZL",s:"L"},{n:"Ethiopia",f:"🇪🇹",c:"ETB",s:"Br"},{n:"Fiji",f:"🇫🇯",c:"FJD",s:"$"},{n:"Finland",f:"🇫🇮",c:"EUR",s:"€"},{n:"France",f:"🇫🇷",c:"EUR",s:"€"},{n:"Gabon",f:"🇬🇦",c:"XAF",s:"FCFA"},{n:"Gambia",f:"🇬🇲",c:"GMD",s:"D"},{n:"Georgia",f:"🇬🇪",c:"GEL",s:"₾"},{n:"Germany",f:"🇩🇪",c:"EUR",s:"€"},{n:"Ghana",f:"🇬🇭",c:"GHS",s:"₵"},{n:"Greece",f:"🇬🇷",c:"EUR",s:"€"},{n:"Grenada",f:"🇬🇩",c:"XCD",s:"EC$"},{n:"Guatemala",f:"🇬🇹",c:"GTQ",s:"Q"},{n:"Guinea",f:"🇬🇳",c:"GNF",s:"Fr"},{n:"Guinea-Bissau",f:"🇬🇼",c:"XOF",s:"CFA"},{n:"Guyana",f:"🇬🇾",c:"GYD",s:"$"},{n:"Haiti",f:"🇭🇹",c:"HTG",s:"G"},{n:"Honduras",f:"🇭🇳",c:"HNL",s:"L"},{n:"Hungary",f:"🇭🇺",c:"HUF",s:"Ft"},{n:"Iceland",f:"🇮🇸",c:"ISK",s:"kr"},{n:"India",f:"🇮🇳",c:"INR",s:"₹"},{n:"Indonesia",f:"🇮🇩",c:"IDR",s:"Rp"},{n:"Iran",f:"🇮🇷",c:"IRR",s:"﷼"},{n:"Iraq",f:"🇮🇶",c:"IQD",s:"ع.د"},{n:"Ireland",f:"🇮🇪",c:"EUR",s:"€"},{n:"Israel",f:"🇮🇱",c:"ILS",s:"₪"},{n:"Italy",f:"🇮🇹",c:"EUR",s:"€"},{n:"Ivory Coast",f:"🇨🇮",c:"XOF",s:"CFA"},{n:"Jamaica",f:"🇯🇲",c:"JMD",s:"$"},{n:"Japan",f:"🇯🇵",c:"JPY",s:"¥"},{n:"Jordan",f:"🇯🇴",c:"JOD",s:"د.ا"},{n:"Kazakhstan",f:"🇰🇿",c:"KZT",s:"₸"},{n:"Kenya",f:"🇰🇪",c:"KES",s:"Ksh"},{n:"Kiribati",f:"🇰🇮",c:"AUD",s:"A$"},{n:"Kosovo",f:"🇽🇰",c:"EUR",s:"€"},{n:"Kuwait",f:"🇰🇼",c:"KWD",s:"د.ك"},{n:"Kyrgyzstan",f:"🇰🇬",c:"KGS",s:"с"},{n:"Laos",f:"🇱🇦",c:"LAK",s:"₭"},{n:"Latvia",f:"🇱🇻",c:"EUR",s:"€"},{n:"Lebanon",f:"🇱🇧",c:"LBP",s:"ل.ل"},{n:"Lesotho",f:"🇱🇸",c:"LSL",s:"L"},{n:"Liberia",f:"🇱🇷",c:"LRD",s:"$"},{n:"Libya",f:"🇱🇾",c:"LYD",s:"ل.د"},{n:"Liechtenstein",f:"🇱🇮",c:"CHF",s:"Fr"},{n:"Lithuania",f:"🇱🇹",c:"EUR",s:"€"},{n:"Luxembourg",f:"🇱🇺",c:"EUR",s:"€"},{n:"Madagascar",f:"🇲🇬",c:"MGA",s:"Ar"},{n:"Malawi",f:"🇲🇼",c:"MWK",s:"MK"},{n:"Malaysia",f:"🇲🇾",c:"MYR",s:"RM"},{n:"Maldives",f:"🇲🇻",c:"MVR",s:"Rf"},{n:"Mali",f:"🇲🇱",c:"XOF",s:"CFA"},{n:"Malta",f:"🇲🇹",c:"EUR",s:"€"},{n:"Marshall Islands",f:"🇲🇭",c:"USD",s:"$"},{n:"Mauritania",f:"🇲🇷",c:"MRU",s:"UM"},{n:"Mauritius",f:"🇲🇺",c:"MUR",s:"₨"},{n:"Mexico",f:"🇲🇽",c:"MXN",s:"$"},{n:"Micronesia",f:"🇫🇲",c:"USD",s:"$"},{n:"Moldova",f:"🇲🇩",c:"MDL",s:"L"},{n:"Monaco",f:"🇲🇨",c:"EUR",s:"€"},{n:"Mongolia",f:"🇲🇳",c:"MNT",s:"₮"},{n:"Montenegro",f:"🇲🇪",c:"EUR",s:"€"},{n:"Morocco",f:"🇲🇦",c:"MAD",s:"د.م."},{n:"Mozambique",f:"🇲🇿",c:"MZN",s:"MT"},{n:"Myanmar",f:"🇲🇲",c:"MMK",s:"K"},{n:"Namibia",f:"🇳🇦",c:"NAD",s:"$"},{n:"Nauru",f:"🇳🇷",c:"AUD",s:"A$"},{n:"Nepal",f:"🇳🇵",c:"NPR",s:"₨"},{n:"Netherlands",f:"🇳🇱",c:"EUR",s:"€"},{n:"New Zealand",f:"🇳🇿",c:"NZD",s:"$"},{n:"Nicaragua",f:"🇳🇮",c:"NIO",s:"C$"},{n:"Niger",f:"🇳🇪",c:"XOF",s:"CFA"},{n:"Nigeria",f:"🇳🇬",c:"NGN",s:"₦"},{n:"North Korea",f:"🇰🇵",c:"KPW",s:"₩"},{n:"North Macedonia",f:"🇲🇰",c:"MKD",s:"ден"},{n:"Norway",f:"🇳🇴",c:"NOK",s:"kr"},{n:"Oman",f:"🇴🇲",c:"OMR",s:"ر.ع."},{n:"Pakistan",f:"🇵🇰",c:"PKR",s:"₨"},{n:"Palau",f:"🇵🇼",c:"USD",s:"$"},{n:"Palestine",f:"🇵🇸",c:"ILS",s:"₪"},{n:"Panama",f:"🇵🇦",c:"PAB",s:"B/."},{n:"Papua New Guinea",f:"🇵🇬",c:"PGK",s:"K"},{n:"Paraguay",f:"🇵🇾",c:"PYG",s:"₲"},{n:"Peru",f:"🇵🇪",c:"PEN",s:"S/"},{n:"Philippines",f:"🇵🇭",c:"PHP",s:"₱"},{n:"Poland",f:"🇵🇱",c:"PLN",s:"zł"},{n:"Portugal",f:"🇵🇹",c:"EUR",s:"€"},{n:"Qatar",f:"🇶🇦",c:"QAR",s:"﷼"},{n:"Romania",f:"🇷🇴",c:"RON",s:"lei"},{n:"Russia",f:"🇷🇺",c:"RUB",s:"₽"},{n:"Rwanda",f:"🇷🇼",c:"RWF",s:"Fr"},{n:"Saint Kitts & Nevis",f:"🇰🇳",c:"XCD",s:"EC$"},{n:"Saint Lucia",f:"🇱🇨",c:"XCD",s:"EC$"},{n:"Saint Vincent",f:"🇻🇨",c:"XCD",s:"EC$"},{n:"Samoa",f:"🇼🇸",c:"WST",s:"T"},{n:"San Marino",f:"🇸🇲",c:"EUR",s:"€"},{n:"São Tomé & Príncipe",f:"🇸🇹",c:"STN",s:"Db"},{n:"Saudi Arabia",f:"🇸🇦",c:"SAR",s:"﷼"},{n:"Senegal",f:"🇸🇳",c:"XOF",s:"CFA"},{n:"Serbia",f:"🇷🇸",c:"RSD",s:"din"},{n:"Seychelles",f:"🇸🇨",c:"SCR",s:"₨"},{n:"Sierra Leone",f:"🇸🇱",c:"SLL",s:"Le"},{n:"Singapore",f:"🇸🇬",c:"SGD",s:"S$"},{n:"Slovakia",f:"🇸🇰",c:"EUR",s:"€"},{n:"Slovenia",f:"🇸🇮",c:"EUR",s:"€"},{n:"Solomon Islands",f:"🇸🇧",c:"SBD",s:"$"},{n:"Somalia",f:"🇸🇴",c:"SOS",s:"Sh"},{n:"South Africa",f:"🇿🇦",c:"ZAR",s:"R"},{n:"South Korea",f:"🇰🇷",c:"KRW",s:"₩"},{n:"South Sudan",f:"🇸🇸",c:"SSP",s:"£"},{n:"Spain",f:"🇪🇸",c:"EUR",s:"€"},{n:"Sri Lanka",f:"🇱🇰",c:"LKR",s:"₨"},{n:"Sudan",f:"🇸🇩",c:"SDG",s:"£"},{n:"Suriname",f:"🇸🇷",c:"SRD",s:"$"},{n:"Sweden",f:"🇸🇪",c:"SEK",s:"kr"},{n:"Switzerland",f:"🇨🇭",c:"CHF",s:"Fr"},{n:"Syria",f:"🇸🇾",c:"SYP",s:"£"},{n:"Taiwan",f:"🇹🇼",c:"TWD",s:"$"},{n:"Tajikistan",f:"🇹🇯",c:"TJS",s:"SM"},{n:"Tanzania",f:"🇹🇿",c:"TZS",s:"Sh"},{n:"Thailand",f:"🇹🇭",c:"THB",s:"฿"},{n:"Timor-Leste",f:"🇹🇱",c:"USD",s:"$"},{n:"Togo",f:"🇹🇬",c:"XOF",s:"CFA"},{n:"Tonga",f:"🇹🇴",c:"TOP",s:"T$"},{n:"Trinidad & Tobago",f:"🇹🇹",c:"TTD",s:"$"},{n:"Tunisia",f:"🇹🇳",c:"TND",s:"د.ت"},{n:"Turkey",f:"🇹🇷",c:"TRY",s:"₺"},{n:"Turkmenistan",f:"🇹🇲",c:"TMT",s:"T"},{n:"Tuvalu",f:"🇹🇻",c:"AUD",s:"A$"},{n:"Uganda",f:"🇺🇬",c:"UGX",s:"Sh"},{n:"Ukraine",f:"🇺🇦",c:"UAH",s:"₴"},{n:"United Arab Emirates",f:"🇦🇪",c:"AED",s:"د.إ"},{n:"United Kingdom",f:"🇬🇧",c:"GBP",s:"£"},{n:"United States",f:"🇺🇸",c:"USD",s:"$"},{n:"Uruguay",f:"🇺🇾",c:"UYU",s:"$"},{n:"Uzbekistan",f:"🇺🇿",c:"UZS",s:"so'm"},{n:"Vanuatu",f:"🇻🇺",c:"VUV",s:"Vt"},{n:"Vatican City",f:"🇻🇦",c:"EUR",s:"€"},{n:"Venezuela",f:"🇻🇪",c:"VES",s:"Bs.S"},{n:"Vietnam",f:"🇻🇳",c:"VND",s:"₫"},{n:"Yemen",f:"🇾🇪",c:"YER",s:"﷼"},{n:"Zambia",f:"🇿🇲",c:"ZMW",s:"ZK"},{n:"Zimbabwe",f:"🇿🇼",c:"ZWL",s:"$"}
+];
+
+let selectedCountry = null;
+let filteredCountries = [...COUNTRIES];
+
+function initDropdown() {
+  const dd = document.getElementById('countryDropdown');
+  dd.innerHTML = '';
+  filteredCountries.forEach((c, i) => {
+    const div = document.createElement('div');
+    div.className = 'country-option';
+    div.innerHTML = `<span class="country-flag">${c.f}</span> ${c.n} <span class="currency-tag">${c.c}</span>`;
+    div.addEventListener('mousedown', () => selectCountry(c));
+    dd.appendChild(div);
+  });
+}
+
+function filterCountries() {
+  const q = document.getElementById('countrySearch').value.toLowerCase();
+  filteredCountries = COUNTRIES.filter(c => c.n.toLowerCase().includes(q) || c.c.toLowerCase().includes(q));
+  initDropdown();
+  showDropdown();
+}
+
+function showDropdown() {
+  initDropdown();
+  document.getElementById('countryDropdown').style.display = 'block';
+}
+
+function hideDropdown() {
+  setTimeout(() => { document.getElementById('countryDropdown').style.display = 'none'; }, 200);
+}
+
+function selectCountry(c) {
+  selectedCountry = c;
+  document.getElementById('countrySearch').value = c.f + '  ' + c.n;
+  document.getElementById('currencyDisplay').value = c.c;
+  document.getElementById('symbolDisplay').value = c.s;
+  document.getElementById('countryDropdown').style.display = 'none';
+  calculate();
+}
+
+function fmt(n, sym) {
+  if (!sym) sym = selectedCountry ? selectedCountry.s : '';
+  if (isNaN(n) || n === 0) return sym + ' 0';
+  // Use locale formatting
+  const abs = Math.abs(n);
+  let formatted;
+  try { formatted = abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  catch(e) { formatted = abs.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  return sym + ' ' + formatted;
+}
+
+function calculate() {
+  const sym = selectedCountry ? selectedCountry.s : '';
+  const gross = parseFloat(document.getElementById('grossSalary').value) || 0;
+  const daily = gross / 30;
+
+  const daysWorked = parseFloat(document.getElementById('daysWorked').value) || 0;
+  const outstanding = daily * daysWorked;
+
+  const sevUnit = document.getElementById('sevUnit').value;
+  const sevVal = parseFloat(document.getElementById('sevValue').value) || 0;
+  const severance = sevUnit === 'months' ? gross * sevVal : daily * sevVal;
+
+  const egUnit = document.getElementById('egUnit').value;
+  const egVal = parseFloat(document.getElementById('egValue').value) || 0;
+  const exgratia = egUnit === 'months' ? gross * egVal : daily * egVal;
+
+  const leaveUnit = document.getElementById('leaveUnit').value;
+  const leaveVal = parseFloat(document.getElementById('leaveValue').value) || 0;
+  const leaveEnc = leaveUnit === 'months' ? gross * leaveVal : daily * leaveVal;
+
+  const addType = document.getElementById('addType').value;
+  const addAmt = parseFloat(document.getElementById('addAmount').value) || 0;
+
+  const reimbAmt = parseFloat(document.getElementById('reimbAmount').value) || 0;
+
+  // Collect deductions
+  const deductInputs = document.querySelectorAll('.deduct-entry');
+  let deductions = [];
+  let totalDeductions = 0;
+  deductInputs.forEach(row => {
+    const desc = row.querySelector('.deduct-desc').value.trim() || 'Deduction';
+    const amt = parseFloat(row.querySelector('.deduct-amt').value) || 0;
+    if (amt > 0) { deductions.push({ desc, amt }); totalDeductions += amt; }
+  });
+
+  const grossTotal = outstanding + severance + exgratia + leaveEnc + addAmt;
+  const grandTotal = grossTotal + reimbAmt;
+  const netPayable = grandTotal - totalDeductions;
+  const threshold = gross * 1.5;
+  const exceeds = gross > 0 && grossTotal > threshold;
+
+  // Results table
+  const tbody = document.getElementById('resultsBody');
+  const tfoot = document.getElementById('resultsFoot');
+
+  const rows = [
+    { label: 'Outstanding Salary till LWD', basis: daysWorked > 0 ? `Daily rate × ${daysWorked} days` : '—', val: outstanding, type: 'gross' },
+    { label: 'Severance Pay', basis: sevVal > 0 ? (sevUnit === 'months' ? `${sevVal} month(s) × Gross` : `${sevVal} days × Daily rate`) : '—', val: severance, type: 'gross' },
+    { label: 'Ex-Gratia', basis: egVal > 0 ? (egUnit === 'months' ? `${egVal} month(s) × Gross` : `${egVal} days × Daily rate`) : '—', val: exgratia, type: 'gross' },
+    { label: 'Leave Encashment', basis: leaveVal > 0 ? (leaveUnit === 'months' ? `${leaveVal} month(s) × Gross` : `${leaveVal} days × Daily rate`) : '—', val: leaveEnc, type: 'gross' },
+    { label: 'Additional Payment', basis: addAmt > 0 ? (addType === 'net' ? 'Net (will be grossed up)' : 'Gross (client-provided)') : '—', val: addAmt, type: addType === 'net' ? 'netgross' : 'gross' },
+    { label: 'Reimbursement', basis: reimbAmt > 0 ? 'Net — paid as-is' : '—', val: reimbAmt, type: 'net' },
+  ];
+
+  if (gross === 0 && grandTotal === 0 && totalDeductions === 0) {
+    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#bbb;padding:24px">Enter values to see breakdown</td></tr>';
+    tfoot.innerHTML = '';
+    updateThreshold(null, null, sym);
+    document.getElementById('invoiceBox').style.display = 'none';
+    return;
+  }
+
+  const badgeMap = {
+    gross: '<span class="type-badge badge-gross">GROSS</span>',
+    net: '<span class="type-badge badge-net">NET</span>',
+    netgross: '<span class="type-badge badge-netgross">NET→GROSS</span>'
+  };
+
+  // Payable rows
+  let bodyHTML = rows.map(r => `
+    <tr>
+      <td>${r.label}${badgeMap[r.type]}</td>
+      <td style="color:#888;font-size:12px">${r.basis}</td>
+      <td class="amount ${r.val === 0 ? 'zero' : ''}">${fmt(r.val, sym)}</td>
+    </tr>
+  `).join('');
+
+  // Deduction rows
+  if (deductions.length > 0) {
+    bodyHTML += `<tr><td colspan="3" style="padding:6px 12px;font-size:11px;font-weight:700;color:var(--red);background:#fff8f8;text-transform:uppercase;letter-spacing:0.05em">Client-Requested Deductions</td></tr>`;
+    bodyHTML += deductions.map(d => `
+      <tr class="deduct-row-result">
+        <td>${d.desc} <span class="type-badge badge-deduct">DEDUCTED</span></td>
+        <td style="color:#c00;font-size:12px">Client instruction</td>
+        <td class="amount" style="color:var(--red)">− ${fmt(d.amt, sym)}</td>
+      </tr>
+    `).join('');
+  }
+
+  tbody.innerHTML = bodyHTML;
+
+  // Footer
+  let footHTML = `
+    <tr>
+      <td colspan="2" style="padding:9px 12px;font-size:12px;color:#888;border-top:2px solid var(--border)">Subtotal — Gross Components</td>
+      <td class="amount" style="border-top:2px solid var(--border);padding:9px 12px">${fmt(grossTotal, sym)}</td>
+    </tr>
+    <tr>
+      <td colspan="2" style="padding:9px 12px;font-size:12px;color:#888">Net Reimbursements (not grossed)</td>
+      <td class="amount" style="padding:9px 12px">${fmt(reimbAmt, sym)}</td>
+    </tr>
+    <tr class="total-row">
+      <td colspan="2" style="padding:12px">Total F&amp;F (before deductions)</td>
+      <td class="amount" style="padding:12px;font-size:15px">${fmt(grandTotal, sym)}</td>
+    </tr>`;
+
+  if (totalDeductions > 0) {
+    footHTML += `
+    <tr>
+      <td colspan="2" style="padding:9px 12px;font-size:12px;color:var(--red);background:#fff8f8">Total Client Deductions</td>
+      <td class="amount" style="padding:9px 12px;color:var(--red);background:#fff8f8;font-weight:600">− ${fmt(totalDeductions, sym)}</td>
+    </tr>
+    <tr class="netpay-row">
+      <td colspan="2" style="padding:13px 12px">✅ Net Payable to Employee</td>
+      <td class="amount" style="padding:13px 12px;font-size:16px">${fmt(netPayable, sym)}</td>
+    </tr>`;
+  }
+
+  tfoot.innerHTML = footHTML;
+
+  updateThreshold(gross, grossTotal, sym, exceeds, threshold, grandTotal, totalDeductions, netPayable);
+}
+
+function updateThreshold(gross, grossTotal, sym, exceeds, threshold, grandTotal, totalDeductions, netPayable) {
+  const panel = document.getElementById('thresholdPanel');
+  const box = document.getElementById('invoiceBox');
+
+  if (gross === null) {
+    panel.innerHTML = `<div class="threshold neutral"><div class="threshold-icon">ℹ️</div><div><div class="threshold-title">Awaiting Input</div><div class="threshold-desc">Enter gross monthly salary and component values to check the 1.5× threshold.</div></div></div>`;
+    box.style.display = 'none';
+    return;
+  }
+
+  if (gross === 0) {
+    panel.innerHTML = `<div class="threshold neutral"><div class="threshold-icon">ℹ️</div><div><div class="threshold-title">Enter Gross Monthly Salary</div><div class="threshold-desc">The 1.5× threshold check requires a gross monthly salary value.</div></div></div>`;
+    box.style.display = 'none';
+    return;
+  }
+
+  const deductNote = totalDeductions > 0 ? ` After client deductions of <strong>${fmt(totalDeductions, sym)}</strong>, the net payable to employee is <strong>${fmt(netPayable, sym)}</strong>.` : '';
+
+  if (exceeds) {
+    panel.innerHTML = `
+      <div class="threshold warn">
+        <div class="threshold-icon">🚨</div>
+        <div>
+          <div class="threshold-title" style="color:var(--red)">THRESHOLD EXCEEDED — Action Required</div>
+          <div class="threshold-desc">Gross F&amp;F total of <strong>${fmt(grossTotal, sym)}</strong> exceeds 1.5× gross monthly salary threshold of <strong>${fmt(threshold, sym)}</strong>.<br>Raise a client invoice with <strong>7-day payment term</strong> before the payroll run.</div>
+        </div>
+      </div>`;
+    box.style.display = 'block';
+    document.getElementById('invoiceText').innerHTML =
+      `Raise an invoice to the client for <strong>${fmt(grandTotal, sym)}</strong> total F&amp;F settlement (Gross components: ${fmt(grossTotal, sym)} + Net reimbursements: ${fmt(grandTotal - grossTotal, sym)}).${deductNote}
+      Payment term: <strong>7 days</strong>. Ensure funds are confirmed received before the payroll processing date. If payment is delayed beyond 7 days, escalate immediately to the Reporting Manager.`;
+  } else {
+    panel.innerHTML = `
+      <div class="threshold ok">
+        <div class="threshold-icon">✅</div>
+        <div>
+          <div class="threshold-title" style="color:var(--green)">Within Threshold — Standard Payroll</div>
+          <div class="threshold-desc">Gross F&amp;F total of <strong>${fmt(grossTotal, sym)}</strong> is within 1.5× gross monthly salary threshold of <strong>${fmt(threshold, sym)}</strong>. Standard payroll processing applies. No advance client invoice required.${deductNote}</div>
+        </div>
+      </div>`;
+    box.style.display = 'none';
+  }
+}
+
+let deductCount = 0;
+
+function addDeductRow(desc = '', amt = '') {
+  deductCount++;
+  const id = deductCount;
+  const container = document.getElementById('deductRows');
+  const div = document.createElement('div');
+  div.className = 'deduct-row deduct-entry';
+  div.id = `deduct-${id}`;
+  div.innerHTML = `
+    <div class="field" style="margin-bottom:0">
+      <input type="text" class="deduct-desc" placeholder="e.g. Notice recovery" value="${desc}" oninput="calculate()" style="border-color:#f5c0c0">
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <input type="number" class="deduct-amt" placeholder="0" min="0" value="${amt}" oninput="calculate()" style="border-color:#f5c0c0">
+    </div>
+    <button class="btn-remove" onclick="removeDeductRow('deduct-${id}')" title="Remove">×</button>
+  `;
+  container.appendChild(div);
+  calculate();
+}
+
+function removeDeductRow(id) {
+  const el = document.getElementById(id);
+  if (el) { el.remove(); calculate(); }
+}
+
+function resetForm() {
+  document.getElementById('countrySearch').value = '';
+  document.getElementById('currencyDisplay').value = '';
+  document.getElementById('symbolDisplay').value = '';
+  selectedCountry = null;
+  ['grossSalary','lwd','daysWorked','sevValue','egValue','leaveValue','addAmount','reimbAmount'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('sevUnit').value = 'months';
+  document.getElementById('egUnit').value = 'months';
+  document.getElementById('leaveUnit').value = 'days';
+  document.getElementById('addType').value = 'gross';
+  document.getElementById('deductRows').innerHTML = '';
+  deductCount = 0;
+  calculate();
+}
+
+// Init on load
+initDropdown();
+</script>
+</body>
+</html>

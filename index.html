@@ -173,13 +173,20 @@
         </div>
         <div class="row2">
           <div class="field">
-            <label>Currency</label>
-            <input type="text" id="currencyDisplay" readonly placeholder="Auto-filled">
+            <label>Currency Code</label>
+            <input type="text" id="currencyDisplay" placeholder="Auto-filled" maxlength="5" 
+              onblur="onCurrencyOverride()" 
+              onkeydown="if(event.key==='Enter'){this.blur()}"
+              style="text-transform:uppercase">
           </div>
           <div class="field">
             <label>Currency Symbol</label>
-            <input type="text" id="symbolDisplay" readonly placeholder="Auto-filled">
+            <input type="text" id="symbolDisplay" placeholder="Auto-filled" maxlength="5" oninput="onSymbolOverride()">
           </div>
+        </div>
+        <div id="currencyOverrideBanner" style="display:none;margin-top:-6px;margin-bottom:10px;padding:9px 12px;border-radius:7px;background:linear-gradient(135deg,#fff9e6,#fff3cc);border:1.5px solid #f0c040;font-size:12px;color:#7a5800">
+          <div style="font-weight:700;margin-bottom:3px">⚡ Salary Currency Override Active</div>
+          <div id="currencyOverrideStatus">Fetching live rate…</div>
         </div>
       </div>
     </div>
@@ -193,10 +200,11 @@
           <label>Gross Monthly Salary</label>
           <input type="number" id="grossSalary" placeholder="Enter gross monthly salary" min="0" oninput="calculate()">
           <div class="note">All calculations use a standard 30-day divisor.</div>
+          <div class="note" id="fxConversionNote" style="display:none;margin-top:4px;color:#7a5800;font-weight:600"></div>
         </div>
         <div class="field">
           <label>Last Working Day (LWD)</label>
-          <input type="date" id="lwd" oninput="calculate()">
+          <input type="date" id="lwd" oninput="onLwdChange()">
         </div>
 
         <div class="section-label">Component 1 — Outstanding Salary</div>
@@ -207,6 +215,7 @@
             <div class="field">
               <label>Days Worked in Final Month</label>
               <input type="number" id="daysWorked" placeholder="e.g. 18" min="0" max="31" oninput="calculate()">
+              <div class="note" id="daysWorkedNote" style="display:none"></div>
             </div>
           </div>
         </div>
@@ -378,6 +387,33 @@
           <div class="legend-row"><div class="legend-dot" style="background:#1a5c1a"></div><span><strong>Net Payable</strong> — Final amount payable to employee after all deductions.</span></div>
           <div class="legend-row"><div class="legend-dot"></div><span><strong>Threshold</strong> — If gross F&amp;F total &gt; 1.5× gross monthly salary, raise client invoice with 7-day payment term.</span></div>
         </div>
+
+        <!-- FX CONVERSION PANEL -->
+        <div id="fxPanel" style="display:none;margin-top:16px">
+          <div style="background:linear-gradient(135deg,#1F4E79 0%,#2E75B6 100%);border-radius:8px 8px 0 0;padding:11px 16px">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:16px">💱</span>
+              <span style="color:#fff;font-weight:700;font-size:13px">Final Gross Amount in Major Client Currencies</span>
+            </div>
+            <div id="fxRateSource" style="margin-top:5px;font-size:11px;color:rgba(255,255,255,0.75)">Fetching live rates…</div>
+          </div>
+          <div style="border:1.5px solid #2E75B6;border-top:none;border-radius:0 0 8px 8px;overflow:hidden">
+            <table style="width:100%;border-collapse:collapse;font-size:13px">
+              <thead>
+                <tr style="background:#EBF3FB">
+                  <th style="padding:8px 12px;text-align:left;font-weight:700;color:#1F4E79;font-size:12px">Currency</th>
+                  <th style="padding:8px 12px;text-align:center;font-weight:700;color:#1F4E79;font-size:12px">Rate · 1 <span id="fxLocalCurrency" style="font-family:monospace"></span> =</th>
+                  <th style="padding:8px 12px;text-align:right;font-weight:700;color:#1F4E79;font-size:12px">Converted Gross F&amp;F</th>
+                </tr>
+              </thead>
+              <tbody id="fxTableBody"></tbody>
+            </table>
+            <div style="padding:8px 12px;background:#f7f9fc;font-size:11px;color:#888;border-top:1px solid #dde8f3">
+              ⚠️ Live rates sourced from Frankfurter / ECB. Always confirm with treasury/finance before invoicing.
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
 
@@ -441,23 +477,147 @@ function selectCountry(c) {
   document.getElementById('currencyDisplay').value = c.c;
   document.getElementById('symbolDisplay').value = c.s;
   document.getElementById('countryDropdown').style.display = 'none';
+  // Reset any override when country changes
+  overrideCurrency = null;
+  overrideSymbol = null;
+  overrideLiveRate = null;
+  overrideFetchedFor = null;
+  document.getElementById('currencyOverrideBanner').style.display = 'none';
+  document.getElementById('fxConversionNote').style.display = 'none';
+  fxRateCache = {};
+  fxFetchedFor = null;
   calculate();
 }
 
+// ─── CURRENCY OVERRIDE ────────────────────────────────────────────────────────
+// When user types a different currency code in the Currency field,
+// we fetch live FX rate: native -> override, and scale the gross salary.
+let overrideCurrency = null;  // e.g. "USD"
+let overrideSymbol = null;    // e.g. "$"
+let overrideLiveRate = null;  // 1 native = X override (e.g. 1 EUR = 1.08 USD)
+let overrideFetchedFor = null; // "EUR->USD"
+let overrideFetching = false;
+
+// Known symbols for common codes (fallback)
+const CURRENCY_SYMBOLS = {
+  USD:'$',EUR:'€',GBP:'£',JPY:'¥',AUD:'A$',CAD:'C$',CHF:'Fr',
+  SGD:'S$',HKD:'HK$',NZD:'NZ$',INR:'₹',CNY:'¥',SEK:'kr',NOK:'kr',
+  DKK:'kr',MXN:'$',BRL:'R$',ZAR:'R',AED:'د.إ',SAR:'﷼',KWD:'د.ك',
+  QAR:'﷼',THB:'฿',IDR:'Rp',MYR:'RM',PHP:'₱',PKR:'₨',BDT:'৳',
+  KES:'Ksh',NGN:'₦',EGP:'£',TRY:'₺',RUB:'₽',PLN:'zł',CZK:'Kč',
+  HUF:'Ft',RON:'lei',ILS:'₪',COP:'$',ARS:'$',PEN:'S/',CLP:'$'
+};
+
+function onCurrencyOverride() {
+  const val = document.getElementById('currencyDisplay').value.trim().toUpperCase();
+  if (!selectedCountry) return;
+  if (val === selectedCountry.c || val === '') {
+    // Reverted to native
+    overrideCurrency = null; overrideSymbol = null; overrideLiveRate = null;
+    document.getElementById('currencyDisplay').value = selectedCountry.c;
+    document.getElementById('symbolDisplay').value = selectedCountry.s;
+    document.getElementById('currencyOverrideBanner').style.display = 'none';
+    document.getElementById('fxConversionNote').style.display = 'none';
+    calculate(); return;
+  }
+  overrideCurrency = val;
+  overrideSymbol = CURRENCY_SYMBOLS[val] || val;
+  document.getElementById('symbolDisplay').value = overrideSymbol;
+  fetchOverrideRate();
+}
+
+function onSymbolOverride() {
+  if (overrideCurrency) {
+    overrideSymbol = document.getElementById('symbolDisplay').value;
+    calculate();
+  }
+}
+
+async function fetchOverrideRate() {
+  if (!selectedCountry || !overrideCurrency) return;
+  const nativeCode = selectedCountry.c;
+  const targetCode = overrideCurrency;
+  const key = `${nativeCode}->${targetCode}`;
+  if (overrideFetchedFor === key && overrideLiveRate !== null) {
+    calculate(); return;
+  }
+  overrideFetching = true;
+  document.getElementById('currencyOverrideBanner').style.display = 'block';
+  document.getElementById('currencyOverrideStatus').textContent = `Fetching live rate: 1 ${nativeCode} → ${targetCode}…`;
+  try {
+    const res = await fetch(`https://api.frankfurter.dev/v2/latest?base=${nativeCode}&symbols=${targetCode}`);
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    overrideLiveRate = data.rates[targetCode];
+    overrideFetchedFor = key;
+    const dateStr = data.date || 'today';
+    document.getElementById('currencyOverrideStatus').innerHTML =
+      `Live rate as of <strong>${dateStr}</strong>: 1 ${nativeCode} = <strong>${overrideLiveRate.toFixed(4)} ${targetCode}</strong> · Salary &amp; all components calculated in ${targetCode}`;
+  } catch(e) {
+    try {
+      const res2 = await fetch(`https://open.er-api.com/v6/latest/${nativeCode}`);
+      const data2 = await res2.json();
+      overrideLiveRate = data2.rates[targetCode];
+      overrideFetchedFor = key;
+      document.getElementById('currencyOverrideStatus').innerHTML =
+        `Live rate: 1 ${nativeCode} = <strong>${overrideLiveRate.toFixed(4)} ${targetCode}</strong> · Salary &amp; all components calculated in ${targetCode}`;
+    } catch(e2) {
+      overrideLiveRate = null;
+      document.getElementById('currencyOverrideStatus').innerHTML =
+        `⚠️ Could not fetch live rate for ${nativeCode} → ${targetCode}. Calculations use entered salary as-is in ${targetCode}.`;
+    }
+  }
+  overrideFetching = false;
+  calculate();
+}
+
+function getActiveCurrency() {
+  // Returns { code, symbol, rate } where rate = how many override units per 1 salary unit
+  if (overrideCurrency && overrideLiveRate) {
+    return { code: overrideCurrency, symbol: overrideSymbol || overrideCurrency, rate: overrideLiveRate };
+  }
+  if (overrideCurrency && !overrideLiveRate) {
+    // Override set but rate not yet fetched — use as-is (1:1)
+    return { code: overrideCurrency, symbol: overrideSymbol || overrideCurrency, rate: 1 };
+  }
+  return { code: selectedCountry ? selectedCountry.c : '', symbol: selectedCountry ? selectedCountry.s : '', rate: 1 };
+}
+
 function fmt(n, sym) {
-  if (!sym) sym = selectedCountry ? selectedCountry.s : '';
-  if (isNaN(n) || n === 0) return sym + ' 0';
-  // Use locale formatting
+  const active = getActiveCurrency();
+  if (!sym) sym = active.symbol;
+  if (isNaN(n) || n === 0) return sym + ' 0.00';
   const abs = Math.abs(n);
   let formatted;
-  try { formatted = abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  catch(e) { formatted = abs.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  if (abs >= 1000000) {
+    formatted = (abs / 1000000).toFixed(3) + 'M';
+  } else {
+    try { formatted = abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    catch(e) { formatted = abs.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  }
   return sym + ' ' + formatted;
 }
 
 function calculate() {
-  const sym = selectedCountry ? selectedCountry.s : '';
-  const gross = parseFloat(document.getElementById('grossSalary').value) || 0;
+  const active = getActiveCurrency();
+  const sym = active.symbol;
+
+  // Raw gross entered by user (in whatever currency they typed the salary in)
+  const rawGross = parseFloat(document.getElementById('grossSalary').value) || 0;
+
+  // If override is active, salary is in native currency → convert to override currency
+  // If no override, rate = 1 (no conversion)
+  const gross = rawGross * active.rate;
+
+  // Show conversion note under gross salary
+  const fxNote = document.getElementById('fxConversionNote');
+  if (overrideCurrency && overrideLiveRate && rawGross > 0) {
+    fxNote.style.display = 'block';
+    fxNote.textContent = `Salary converted: ${selectedCountry ? selectedCountry.s : ''}${rawGross.toLocaleString()} × ${overrideLiveRate.toFixed(4)} = ${sym}${gross.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${overrideCurrency}`;
+  } else {
+    fxNote.style.display = 'none';
+  }
+
   const daily = gross / 30;
 
   const daysWorked = parseFloat(document.getElementById('daysWorked').value) || 0;
@@ -576,6 +736,7 @@ function calculate() {
   tfoot.innerHTML = footHTML;
 
   updateThreshold(gross, grossTotal, sym, exceeds, threshold, grandTotal, totalDeductions, netPayable);
+  updateFxPanel(grossTotal);
 }
 
 function updateThreshold(gross, grossTotal, sym, exceeds, threshold, grandTotal, totalDeductions, netPayable) {
@@ -656,8 +817,13 @@ function resetForm() {
   selectedCountry = null;
   ['grossSalary','lwd','daysWorked','sevValue','egValue','leaveValue','addAmount','reimbAmount'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.value = '';
+    if (el) { el.value = ''; delete el.dataset.manuallyEdited; }
   });
+  document.getElementById('daysWorkedNote').style.display = 'none';
+  overrideCurrency = null; overrideSymbol = null; overrideLiveRate = null; overrideFetchedFor = null;
+  document.getElementById('currencyOverrideBanner').style.display = 'none';
+  document.getElementById('fxConversionNote').style.display = 'none';
+  fxRateCache = {}; fxFetchedFor = null;
   document.getElementById('sevUnit').value = 'months';
   document.getElementById('egUnit').value = 'months';
   document.getElementById('leaveUnit').value = 'days';
@@ -667,7 +833,190 @@ function resetForm() {
   calculate();
 }
 
-// Init on load
+// ─── LWD AUTO-FILL DAYS WORKED ───────────────────────────────────────────────
+function onLwdChange() {
+  const lwdVal = document.getElementById('lwd').value;
+  const daysField = document.getElementById('daysWorked');
+  const note = document.getElementById('daysWorkedNote');
+  if (lwdVal) {
+    const d = new Date(lwdVal + 'T00:00:00'); // avoid timezone shift
+    const dayOfMonth = d.getDate();            // e.g. 25 for 25th June
+    const month = d.getMonth();
+    const year = d.getFullYear();
+    const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    if (!daysField.dataset.manuallyEdited) {
+      daysField.value = dayOfMonth;
+    }
+    note.textContent = `LWD is ${dayOfMonth} ${monthNames[month]} ${year} → auto-filled as ${dayOfMonth} days (1st to ${dayOfMonth}). Edit if needed.`;
+    note.style.display = 'block';
+  } else {
+    note.style.display = 'none';
+  }
+  calculate();
+}
+
+// Track manual edits to daysWorked; reset flag when LWD changes
+document.addEventListener('DOMContentLoaded', function() {
+  const dw = document.getElementById('daysWorked');
+  const lwd = document.getElementById('lwd');
+  if (dw) {
+    dw.addEventListener('input', function() { dw.dataset.manuallyEdited = '1'; });
+  }
+  if (lwd) {
+    lwd.addEventListener('change', function() {
+      // Changing LWD resets the manual flag so auto-fill kicks in fresh
+      if (dw) delete dw.dataset.manuallyEdited;
+    });
+  }
+});
+
+// ─── FX CONVERSION TABLE ──────────────────────────────────────────────────────
+const FX_CURRENCIES = [
+  { code: 'AUD', symbol: 'A$', flag: '🇦🇺', name: 'Australian Dollar' },
+  { code: 'GBP', symbol: '£',  flag: '🇬🇧', name: 'British Pound' },
+  { code: 'USD', symbol: '$',  flag: '🇺🇸', name: 'US Dollar' },
+  { code: 'SGD', symbol: 'S$', flag: '🇸🇬', name: 'Singapore Dollar' },
+  { code: 'CAD', symbol: 'C$', flag: '🇨🇦', name: 'Canadian Dollar' },
+  { code: 'EUR', symbol: '€',  flag: '🇪🇺', name: 'Euro' },
+];
+
+// Live rates cache: { localCode: { rateDate, rates: { AUD: X, GBP: Y, ... } } }
+let fxRateCache = {};
+let fxRateDate = null;   // date string of last fetch
+let fxFetchedFor = null; // which local currency was last fetched
+let fxLoading = false;
+
+function fxFmtConverted(n, sym) {
+  if (isNaN(n) || n === 0) return sym + ' 0.00';
+  const abs = Math.abs(n);
+  let formatted;
+  if (abs >= 1000000) {
+    formatted = (abs / 1000000).toFixed(3) + 'M';
+  } else {
+    formatted = abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return sym + ' ' + formatted;
+}
+
+async function fetchLiveRates(localCode) {
+  // Frankfurter API: get today's rates for all 6 target currencies from localCode base
+  // Returns rates where 1 localCode = X target
+  const targets = FX_CURRENCIES.map(f => f.code).filter(c => c !== localCode).join(',');
+  if (!targets) return {}; // local IS one of the targets, still fetch others
+  const allTargets = FX_CURRENCIES.map(f => f.code).join(',');
+  try {
+    const res = await fetch(`https://api.frankfurter.dev/v2/latest?base=${localCode}&symbols=${allTargets}`);
+    if (!res.ok) throw new Error('API error');
+    const data = await res.json();
+    return { rates: data.rates, date: data.date };
+  } catch(e) {
+    // Fallback: try exchangerate-api open endpoint
+    try {
+      const res2 = await fetch(`https://open.er-api.com/v6/latest/${localCode}`);
+      const data2 = await res2.json();
+      const filtered = {};
+      FX_CURRENCIES.forEach(f => { if (data2.rates[f.code]) filtered[f.code] = data2.rates[f.code]; });
+      return { rates: filtered, date: data2.time_last_update_utc ? data2.time_last_update_utc.slice(0,10) : 'today' };
+    } catch(e2) {
+      return null;
+    }
+  }
+}
+
+async function updateFxPanel(grossTotal) {
+  const panel = document.getElementById('fxPanel');
+  const localCurrEl = document.getElementById('fxLocalCurrency');
+  if (!selectedCountry || grossTotal <= 0) {
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+  // Use override currency if active, else native
+  const active = getActiveCurrency();
+  const localCode = active.code || selectedCountry.c;
+  localCurrEl.textContent = localCode;
+
+  const tbody = document.getElementById('fxTableBody');
+
+  // Show loading state if we need to fetch
+  const needsFetch = fxFetchedFor !== localCode || !fxRateCache[localCode];
+  if (needsFetch && !fxLoading) {
+    tbody.innerHTML = `<tr><td colspan="3" style="padding:14px 12px;text-align:center;color:#2E75B6;font-size:13px">
+      <span style="display:inline-block;animation:spin 1s linear infinite;margin-right:8px">⏳</span> Fetching live rates for ${localCode}…</td></tr>`;
+    fxLoading = true;
+    const result = await fetchLiveRates(localCode);
+    fxLoading = false;
+    if (result && result.rates) {
+      fxRateCache[localCode] = result.rates;
+      fxRateDate = result.date;
+    } else {
+      fxRateCache[localCode] = null;
+    }
+    fxFetchedFor = localCode;
+  }
+
+  const liveRates = fxRateCache[localCode]; // { AUD: X } means 1 localCode = X AUD
+
+  // Update header to show rate date
+  const rateSourceEl = document.getElementById('fxRateSource');
+  if (rateSourceEl) {
+    if (liveRates && fxRateDate) {
+      rateSourceEl.innerHTML = `✅ Live rates as of <strong>${fxRateDate}</strong> · Source: Frankfurter / ECB`;
+      rateSourceEl.style.color = '#2a7a2a';
+    } else {
+      rateSourceEl.innerHTML = `⚠️ Could not fetch live rates. Rates are editable — enter manually.`;
+      rateSourceEl.style.color = '#c00';
+    }
+  }
+
+  tbody.innerHTML = FX_CURRENCIES.map((fx, i) => {
+    const isSame = localCode === fx.code;
+    // liveRate: 1 localCode = liveRate fx.code
+    const liveRate = isSame ? 1 : (liveRates ? liveRates[fx.code] : null);
+    const converted = liveRate ? grossTotal * liveRate : null;
+    const bg = i % 2 === 0 ? '#fff' : '#EBF3FB';
+
+    const rateDisplay = isSame
+      ? '<span style="color:#aaa;font-size:12px">—</span>'
+      : (liveRate
+          ? `<span style="font-size:11px;color:#666;margin-right:4px">1 ${localCode} =</span>
+             <span style="font-family:Consolas,monospace;font-weight:700;color:#1F4E79">${liveRate.toFixed(4)}</span>
+             <span style="font-size:11px;color:#888;margin-left:3px">${fx.code}</span>
+             <span style="font-size:10px;background:#e2f0d9;color:#375623;padding:1px 6px;border-radius:8px;margin-left:6px;font-weight:600">LIVE</span>`
+          : `<span style="font-size:11px;color:#888;margin-right:4px">1 ${localCode} =</span>
+             <input type="number" step="0.0001" min="0.0001" placeholder="Enter rate" id="fxInput_${fx.code}"
+               style="width:90px;padding:4px 8px;border:1.5px solid #c0d4e8;border-radius:5px;font-size:13px;text-align:right"
+               oninput="fxManualOverride('${fx.code}',this.value,${grossTotal})">
+             <span style="font-size:11px;color:#888;margin-left:3px">${fx.code}</span>`
+        );
+
+    const amtDisplay = isSame
+      ? fxFmtConverted(grossTotal, fx.symbol)
+      : (converted ? fxFmtConverted(converted, fx.symbol) : '<span style="color:#ccc;font-size:12px">Enter rate →</span>');
+
+    return `
+      <tr style="background:${bg}" id="fxRow_${fx.code}">
+        <td style="padding:8px 12px;font-weight:600">${fx.flag} ${fx.code}
+          <span style="color:#888;font-weight:400;font-size:11.5px">${fx.name}</span>
+          ${isSame ? ' <span style="font-size:10px;background:#D6E4F0;color:#1F4E79;padding:1px 7px;border-radius:8px;font-weight:600">LOCAL</span>' : ''}
+        </td>
+        <td style="padding:8px 12px;text-align:center">${rateDisplay}</td>
+        <td style="padding:8px 12px;text-align:right;font-family:Consolas,monospace;font-weight:700;color:#1F4E79" id="fxAmt_${fx.code}">${amtDisplay}</td>
+      </tr>`;
+  }).join('');
+}
+
+function fxManualOverride(code, val, grossTotal) {
+  const rate = parseFloat(val);
+  if (!rate) return;
+  const fx = FX_CURRENCIES.find(f => f.code === code);
+  if (!fx) return;
+  const converted = grossTotal * rate;
+  const el = document.getElementById(`fxAmt_${code}`);
+  if (el) el.textContent = fxFmtConverted(converted, fx.symbol);
+}
+
+// ─── INIT ──────────────────────────────────────────────────────────────────────
 initDropdown();
 </script>
 </body>
